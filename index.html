@@ -742,12 +742,18 @@ function vRoutines(){
       <button class="pri wide" data-a="start" data-r="${r.id}">เริ่มฝึก</button></div>`; }).join('')+
     `<button class="pri wide" style="min-height:54px;margin-top:6px" data-a="newR">+ สร้างโปรแกรมใหม่</button>`;
 }
+// ท่าคาร์ดิโอแบบจับเวลา บันทึกเป็นนาที + ระยะทาง แทน กก. × ครั้ง
+const REPCARDIO = ['Burpee','Jumping Jack','High Knees'];
+const isTimed = it => it.m==='คาร์ดิโอ' && !REPCARDIO.includes(it.ex);
+const cleanSet = (it,s) => isTimed(it) ? {min:+s.min||0, km:+s.km||0} : {w:+s.w||0, reps:+s.reps||0};
+const setTxt = (it,s) => isTimed(it) && s.min!==undefined ? `${fmt(+s.min||0)} นาที${+s.km?' · '+fmt(s.km)+' กม.':''}` : fmt(s.w)+'×'+s.reps;
 function setTable(it, i, live){
-  const prev = live ? lastSets(it.ex) : null;
-  return `<table class="sets"><thead><tr><th>เซต</th>${live?'<th>ครั้งก่อน</th>':''}<th>กก.</th><th>ครั้ง</th><th aria-label="${live?'เสร็จ':'ลบ'}"></th></tr></thead><tbody>`+
-    it.sets.map((s,j)=>`<tr class="${live&&s.done?'done':''}"><td>${j+1}${s.pr?'<span class="prb">PR</span>':''}</td>${live?`<td class="prev">${prev&&prev[j]?fmt(prev[j].w)+'×'+prev[j].reps:'–'}</td>`:''}
-      <td><input type="text" inputmode="decimal" autocomplete="off" data-f="w" data-i="${i}" data-j="${j}" value="${s.w}" placeholder="0" aria-label="น้ำหนักเซต ${j+1}"></td>
-      <td><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="reps" data-i="${i}" data-j="${j}" value="${s.reps}" placeholder="0" aria-label="จำนวนครั้งเซต ${j+1}"></td>
+  const prev = live ? lastSets(it.ex) : null, T = isTimed(it);
+  const A = T ? ['min','นาที','decimal','เช่น 20'] : ['w','กก.','decimal','0'], B = T ? ['km','กม.','decimal','ไม่ใส่ก็ได้'] : ['reps','ครั้ง','numeric','0'];
+  return `<table class="sets"><thead><tr><th>เซต</th>${live?'<th>ครั้งก่อน</th>':''}<th>${A[1]}</th><th>${B[1]}</th><th aria-label="${live?'เสร็จ':'ลบ'}"></th></tr></thead><tbody>`+
+    it.sets.map((s,j)=>`<tr class="${live&&s.done?'done':''}"><td>${j+1}${s.pr?'<span class="prb">PR</span>':''}</td>${live?`<td class="prev">${prev&&prev[j]?setTxt(it,prev[j]):'–'}</td>`:''}
+      <td><input type="text" inputmode="${A[2]}" autocomplete="off" data-f="${A[0]}" data-i="${i}" data-j="${j}" value="${s[A[0]]??''}" placeholder="${A[3]}" aria-label="${A[1]} เซต ${j+1}"></td>
+      <td><input type="text" inputmode="${B[2]}" autocomplete="off" data-f="${B[0]}" data-i="${i}" data-j="${j}" value="${s[B[0]]??''}" placeholder="${B[3]}" aria-label="${B[1]} เซต ${j+1}"></td>
       <td>${live?`<button class="chk" data-a="tick" data-i="${i}" data-j="${j}" aria-pressed="${!!s.done}" aria-label="ทำเซต ${j+1} เสร็จ">${ic('check')}</button>`:`<button class="ic" data-a="setDel" data-i="${i}" data-j="${j}" aria-label="ลบเซต ${j+1}">${ic('x')}</button>`}</td></tr>`).join('')+
     `</tbody></table><button class="addset" data-a="setAdd" data-i="${i}">+ เพิ่มเซต</button>`;
 }
@@ -792,7 +798,7 @@ function chooser(){
 function histCard(x){
   return `<details class="card tint t-${x.color||'yellow'}"><summary><div class="hd">${face('happy',x.color)}<div><h3>${esc(x.name)}</h3><small>${new Date(x.date).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short'})} · ${dur(x.dur)}</small></div></div>
     <div class="hv"><b>${fmt(vol(x.items))} กก.</b>${nsets(x.items)} เซต${x.pr?` · PR ${x.pr}`:''}</div></summary>
-    <ul class="hx">${x.items.map(it=>`<li><b>${esc(it.ex)}</b>${it.sets.map(s=>fmt(s.w)+'×'+s.reps).join('  ·  ')}</li>`).join('')}</ul>
+    <ul class="hx">${x.items.map(it=>`<li><b>${esc(it.ex)}</b>${it.sets.map(s=>setTxt(it,s)).join('  ·  ')}</li>`).join('')}</ul>
     <button class="danger" data-a="hDel" data-h="${x.id}">${confirmKey==='h'+x.id?'แตะอีกทีเพื่อลบ':'ลบรายการนี้'}</button></details>`;
 }
 function vCal(){
@@ -964,7 +970,7 @@ function startW(r){
   if (W) { if (confirmKey!=='switch') { confirmKey='switch'; return toast('มีการฝึกค้างอยู่ แตะอีกทีเพื่อเริ่มใหม่'); } confirmKey=null; }
   closeSheet();
   W = {name: r ? (r.name||'การฝึก') : 'ฝึกแบบฟรีสไตล์', rid: r ? r.id : null, color: r ? r.color : 'yellow', start: Date.now(),
-       items: (r ? r.items : []).map(it=>({ex:it.ex, m:it.m, ss:!!it.ss, note:it.note||'', sets:it.sets.map(s=>({w:s.w, reps:s.reps, done:false}))}))};
+       items: (r ? r.items : []).map(it=>({ex:it.ex, m:it.m, ss:!!it.ss, note:it.note||'', sets:it.sets.map(s=>({...s, done:false, pr:false}))}))};
   ls.set('wk-active', W); go('workout');
 }
 const saveW = () => ls.set('wk-active', W);
@@ -979,13 +985,13 @@ function finishSheet(){
 }
 function doFinish(){
   const upd = $('upd') && $('upd').getAttribute('aria-checked')==='true', r = routineById(W.rid);
-  const its = W.items.map(it=>({ex:it.ex, m:it.m, sets:it.sets.filter(s=>s.done).map(s=>({w:+s.w||0, reps:+s.reps||0}))})).filter(it=>it.sets.length);
+  const its = W.items.map(it=>({ex:it.ex, m:it.m, sets:it.sets.filter(s=>s.done).map(s=>cleanSet(it,s))})).filter(it=>it.sets.length);
   const prs = W.items.reduce((a,it)=>a+(it.sets.some(s=>s.done&&s.pr)?1:0),0), d = Math.round((Date.now()-W.start)/1000);
   S.noDemo = true; S.history = S.history.filter(h=>!h.sample);
   S.history.unshift({id:uid(), name:W.name, color:W.color, date:W.start, dur:d, items:its, pr:prs, ss:W.items.some(i=>i.ss)});
-  if (upd && r) r.items = W.items.map(it=>({ex:it.ex, m:it.m, ss:!!it.ss, note:it.note||'', sets:it.sets.map(s=>({w:+s.w||0, reps:+s.reps||0}))}));
+  if (upd && r) r.items = W.items.map(it=>({ex:it.ex, m:it.m, ss:!!it.ss, note:it.note||'', sets:it.sets.map(s=>cleanSet(it,s))}));
   const fresh = checkAch();
-  const cel = {dur:d, sets:nsets(its), vol:vol(its), pr:prs, line:say('finish'), xp:50+nsets(its)*2+prs*20, badges:fresh.map(b=>b.id)};
+  const cmin = its.filter(isTimed).flatMap(it=>it.sets), cel = {cmin:cmin.reduce((a,x)=>a+x.min,0), ckm:cmin.reduce((a,x)=>a+x.km,0), dur:d, sets:nsets(its), vol:vol(its), pr:prs, line:say('finish'), xp:50+nsets(its)*2+prs*20, badges:fresh.map(b=>b.id)};
   ls.set('wk-celebrate', cel);
   W = null; rest.end = 0; ls.set('wk-active', null); ls.set('wk-rest', rest); closeSheet();
   touch(); ui = {view:'cal'}; ls.set('wk-ui', ui); render(); celebrate(cel); if (!art) ls.set('wk-celebrate', null); commit('บันทึกการฝึกแล้ว');
@@ -994,7 +1000,7 @@ function celebrate(c){
   const cols = ['#ffd36b','#7fdc9a','#8cc8ff','#ff9ec4','#f6a08e','#b49cff'];
   $('cele').innerHTML = Array.from({length:36},(_,i)=>`<i class="conf" style="left:${Math.random()*100}%;background:${cols[i%6]};animation-duration:${2+Math.random()*2.5}s;animation-delay:${Math.random()*.8}s"></i>`).join('')+
     `<div class="mwrap bob">${mascot('proud')}</div><h1>${esc(c.line)}</h1><p style="margin:0;font:19px Itim,Mali,sans-serif;color:var(--mute)">${c.pr?`ทำสถิติใหม่ ${c.pr} ท่า! โหดเกิน`:'ไม่มี PR วันนี้ แต่มาฝึกก็ชนะแล้ว'}</p>
-    <div class="tiles3"><div><div class="num">${dur(c.dur)}</div><small>เวลา</small></div><div><div class="num">${c.sets}</div><small>เซต</small></div><div><div class="num">${fmt(c.vol)}</div><small>กก. รวม</small></div></div>${thaiW(c.vol)?`<p class="mute" style="margin:-4px 0 10px">วันนี้ยกรวม${thaiW(c.vol)}</p>`:''}
+    <div class="tiles3"><div><div class="num">${dur(c.dur)}</div><small>เวลา</small></div><div><div class="num">${c.sets}</div><small>เซต</small></div><div><div class="num">${fmt(c.vol)}</div><small>กก. รวม</small></div></div>${c.cmin?`<p class="mute" style="margin:-4px 0 6px">คาร์ดิโอ ${fmt(c.cmin)} นาที${c.ckm?' · '+fmt(c.ckm)+' กม.':''}</p>`:''}${thaiW(c.vol)?`<p class="mute" style="margin:-4px 0 10px">วันนี้ยกรวม${thaiW(c.vol)}</p>`:''}
     <div class="flag" style="margin-bottom:14px">+${c.xp||0} XP</div>
     ${(c.badges||[]).length?`<div class="newb"><div class="mute">ปลดล็อกเหรียญใหม่!</div><div class="row" style="justify-content:center;gap:12px;flex-wrap:wrap">${c.badges.map(id=>{ const b=BADGES.find(x=>x.id===id); return b?`<div class="bdg pop">${medal(b,true)}<b>${esc(b.name)}</b></div>`:''; }).join('')}</div></div>`:''}
     <button class="pri" data-a="celeOk" style="min-width:220px;min-height:52px">เยี่ยม! ไปพักได้</button>`;
@@ -1123,7 +1129,8 @@ function addPicked(){
   const list = items();
   for (const s of pk.sel) {
     const prev = lastSets(s.ex);
-    list.push({ex:s.ex, m:s.m, note:lastNote(s.ex), sets:(prev || [{w:0,reps:10},{w:0,reps:10},{w:0,reps:10}]).map(x=>ui.view==='workout'?{w:x.w,reps:x.reps,done:false}:{w:x.w,reps:x.reps})});
+    { const T = isTimed(s), base = prev || (T ? [{min:20,km:''}] : [{w:0,reps:10},{w:0,reps:10},{w:0,reps:10}]);
+      list.push({ex:s.ex, m:s.m, note:lastNote(s.ex), sets:base.map(x=>{ const n = T ? {min:x.min??20,km:x.km??''} : {w:x.w,reps:x.reps}; if (ui.view==='workout') n.done=false; return n; })}); }
   }
   ui.view==='workout' ? saveW() : touch();
   closeSheet(); render(); const c = app.querySelectorAll('.card'); c.length && c[c.length-1].scrollIntoView && c[c.length-1].scrollIntoView({block:'center'});
@@ -1254,7 +1261,7 @@ document.addEventListener('click', e=>{
     return;
   }
   if (a==='ssTog') list[i].ss = !list[i].ss;
-  if (a==='setAdd') { const st=list[i].sets, l=st[st.length-1]||{w:0,reps:10}; st.push(live?{w:l.w,reps:l.reps,done:false}:{w:l.w,reps:l.reps}); }
+  if (a==='setAdd') { const st=list[i].sets, l=st[st.length-1]||{w:0,reps:10}; const n = isTimed(list[i]) ? {min:l.min??'',km:l.km??''} : {w:l.w,reps:l.reps}; if (live) n.done=false; st.push(n); }
   if (a==='setDel') { const s=list[i].sets.splice(j,1)[0], ex=list[i]; toast('ลบเซตแล้ว', ()=>ex.sets.splice(j,0,s)); }
   if (a==='exDel') { const it=list.splice(i,1)[0]; if (i>0 && i>=list.length) list[i-1].ss=false; toast(`ลบ “${it.ex}” แล้ว`, ()=>list.splice(i,0,it)); }
   if (a==='exUp' && i>0) [list[i-1],list[i]]=[list[i],list[i-1]];
